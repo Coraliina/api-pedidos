@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
 
-# Permiso mínimo: el workflow solo necesita leer el código.
+# Permiso mínimo por defecto; solo "publicar" recibe uno adicional.
 permissions:
   contents: read
 
@@ -32,3 +32,31 @@ jobs:
       - name: Comprobar que la imagen se construye
         if: github.event_name == 'pull_request'
         run: docker build --tag api-pedidos:prueba .
+
+  publicar:
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # GHCR solo acepta nombres en minúsculas.
+      - name: Preparar el nombre de la imagen
+        run: echo "IMAGEN=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/api-pedidos" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGEN }}:latest
+            ${{ env.IMAGEN }}:${{ github.sha }}
