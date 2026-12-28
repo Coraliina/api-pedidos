@@ -3,8 +3,29 @@
 Repositorio plantilla de la asignatura **Tecnologías Cloud y DevOps (FS203)**, Universidad Católica de Cuenca.
 Contiene una API REST sencilla en Node.js (Express) que se usa en los laboratorios y en la práctica integradora.
 
-> Este repositorio **no** incluye Dockerfile, docker-compose.yml ni workflows de GitHub Actions: construirlos es
-> parte de su trabajo, siguiendo los módulos de los Bloques 1 y 2.
+## Levantar la aplicación con Docker Compose
+
+```bash
+cp .env.example .env            # cambie POSTGRES_PASSWORD
+docker compose up -d --build
+curl http://localhost:3000/salud
+```
+
+`docker compose down` detiene los contenedores y conserva los pedidos en el volumen `datos_pedidos`;
+`docker compose down -v` también borra los datos.
+
+## Pipeline
+
+El workflow `.github/workflows/ci-cd.yml` tiene tres jobs encadenados:
+
+| Job | Cuándo se ejecuta | Qué hace |
+|---|---|---|
+| `pruebas` | Pull request y push a `main` | `npm ci`, `npm test` y, en los pull requests, construye la imagen |
+| `publicar` | Push a `main` | Publica la imagen en GHCR con las etiquetas `latest` y del commit |
+| `desplegar` | Después de `publicar` | Llama al deploy hook de Render y espera a que `/salud` devuelva la versión de `package.json` |
+
+Requiere el secreto `RENDER_DEPLOY_HOOK_URL` y la variable `RENDER_URL` (URL pública del servicio).
+Como la verificación compara versiones, cada cambio que se despliega debe subir la versión de `package.json`.
 
 ## Cómo empezar
 
