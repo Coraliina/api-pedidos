@@ -60,3 +60,41 @@ jobs:
           tags: |
             ${{ env.IMAGEN }}:latest
             ${{ env.IMAGEN }}:${{ github.sha }}
+
+  desplegar:
+    needs: publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Llamar al deploy hook de Render
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Falta el secreto RENDER_DEPLOY_HOOK_URL"
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null --request POST "$HOOK"
+
+      - name: Verificar la versión publicada
+        env:
+          URL_PUBLICA: ${{ vars.RENDER_URL }}
+        run: |
+          if [ -z "$URL_PUBLICA" ]; then
+            echo "::error::Falta la variable RENDER_URL"
+            exit 1
+          fi
+          ESPERADA=$(jq -r .version package.json)
+          for intento in $(seq 1 40); do
+            RESPUESTA=$(curl --silent --max-time 30 "${URL_PUBLICA%/}/salud" || true)
+            ACTUAL=$(echo "$RESPUESTA" | jq -r '.version // empty' 2>/dev/null || true)
+            echo "Intento $intento: esperada=$ESPERADA actual=${ACTUAL:-sin respuesta}"
+            if [ "$ACTUAL" = "$ESPERADA" ]; then
+              echo "Versión $ESPERADA publicada: $RESPUESTA"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::La URL pública no respondió la versión $ESPERADA a tiempo"
+          exit 1
